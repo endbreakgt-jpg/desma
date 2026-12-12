@@ -2,7 +2,13 @@ export const generateTurnConditions = (players, settings, hasPreviousTurns, excl
   const conditions = {};
 
   // 1. Theme count (1 to themeMax)
-  conditions.themeCount = Math.floor(Math.random() * settings.themeMax) + 1;
+  const themeMax = Number.isInteger(settings.themeMax) ? Math.max(1, Math.min(3, settings.themeMax)) : 3;
+  const themeWeights = [4, 3, 2].slice(0, themeMax).map((fallback, i) => {
+    const weight = Number(settings.themeCountWeights?.[i] ?? fallback);
+    return Number.isInteger(weight) && weight >= 1 && weight <= 100 ? weight : fallback;
+  });
+  let themeRoll = Math.random() * themeWeights.reduce((sum, weight) => sum + weight, 0);
+  conditions.themeCount = themeWeights.findIndex(weight => (themeRoll -= weight) < 0) + 1 || themeMax;
 
   // 2. Rank points
   const allRanks = Array.from({ length: players.length }, (_, i) => i + 1);
@@ -50,12 +56,15 @@ export const generateTurnConditions = (players, settings, hasPreviousTurns, excl
   })?.type ?? candidates[candidates.length - 1].type;
   conditions.scorePoint = { type: scoreType };
 
-  const minTarget = settings.scoreTargetMin ?? 85;
-  const maxTarget = settings.scoreTargetMax ?? 95;
+  const rawMin = Number(settings.scoreTargetMin ?? 85);
+  const rawMax = Number(settings.scoreTargetMax ?? 95);
+  const validRange = Number.isInteger(rawMin) && Number.isInteger(rawMax) && rawMin >= 0 && rawMax <= 100 && rawMin <= rawMax;
+  const minTarget = validRange ? rawMin : 85;
+  const maxTarget = validRange ? rawMax : 95;
   const range = maxTarget - minTarget + 1;
 
   if (scoreType === 0) conditions.scorePoint.target = (Math.floor(Math.random() * range) + minTarget);
-  if (scoreType === 1) conditions.scorePoint.target = (Math.floor(Math.random() * range) + minTarget - 5);
+  if (scoreType === 1) conditions.scorePoint.target = (Math.floor(Math.random() * range) + minTarget);
   if (scoreType === 2) {
     conditions.scorePoint.target = (Math.floor(Math.random() * range) + minTarget);
     conditions.scorePoint.margin = settings.scoreMargin ?? 5;
