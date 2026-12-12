@@ -15,24 +15,43 @@ const DifficultySettings = ({ duringTurn = false }) => {
   const { settings, setSettings } = useGameContext();
   const [minInput, setMinInput] = useState(String(settings.scoreTargetMin ?? 85));
   const [maxInput, setMaxInput] = useState(String(settings.scoreTargetMax ?? 95));
+  const [rangeError, setRangeError] = useState('');
+  const [themeWeightDrafts, setThemeWeightDrafts] = useState(() => (settings.themeCountWeights ?? [4, 3, 2]).map(String));
+  const themeWeights = [0, 1, 2].map(i => settings.themeCountWeights?.[i] ?? [4, 3, 2][i]);
+  const themeTotal = themeWeights.slice(0, settings.themeMax).reduce((a, b) => a + b, 0);
   const [marginInput, setMarginInput] = useState(String(settings.scoreMargin ?? 5));
   const weights = SCORE_CONDITIONS.map((_, i) => settings.scoreConditionWeights?.[i] ?? DEFAULT_SCORE_WEIGHTS[i]);
   const totalWeight = weights.reduce((sum, weight) => sum + (Number.isFinite(Number(weight)) && Number(weight) > 0 ? Number(weight) : 0), 0);
   const [weightDrafts, setWeightDrafts] = useState(() => SCORE_CONDITIONS.map((_, i) => String(settings.scoreConditionWeights?.[i] ?? DEFAULT_SCORE_WEIGHTS[i])));
   const update = (key, value) => setSettings(prev => ({ ...prev, [key]: value }));
 
-  const commit = (key, draft, setter) => {
-    const value = draft.trim() === '' ? NaN : Number(draft);
-    const otherKey = key === 'scoreTargetMin' ? 'scoreTargetMax' : 'scoreTargetMin';
-    const other = settings[otherKey] ?? (otherKey === 'scoreTargetMin' ? 85 : 95);
-    const valid = Number.isInteger(value) && value >= 0 && value <= 100 &&
-      (key === 'scoreTargetMin' ? value <= other : value >= other);
-    if (valid) {
-      update(key, value);
-      setter(String(value));
-    } else {
-      setter(String(settings[key] ?? (key === 'scoreTargetMin' ? 85 : 95)));
+  // Validate both endpoints together; allow temporary invalid ranges while editing.
+  const changeRange = (minDraft, maxDraft) => {
+    setMinInput(minDraft);
+    setMaxInput(maxDraft);
+    const min = minDraft.trim() === '' ? NaN : Number(minDraft);
+    const max = maxDraft.trim() === '' ? NaN : Number(maxDraft);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max > 100 || min > max) {
+      setRangeError('0〜100の整数で下限≦上限にしてください。修正するまで直前の有効な範囲を使用します。');
+      return;
     }
+    setRangeError('');
+    setSettings(prev => ({ ...prev, scoreTargetMin: min, scoreTargetMax: max }));
+  };
+
+  const commitThemeWeight = (index, draft) => {
+    const value = draft.trim() === '' ? NaN : Number(draft);
+    // Positive weights ensure all allowed counts remain possible for any maximum.
+    if (!Number.isInteger(value) || value < 1 || value > 100) {
+      setThemeWeightDrafts(prev => prev.map((v, i) => i === index ? String(themeWeights[index]) : v));
+      return;
+    }
+    setSettings(prev => {
+      const next = [0, 1, 2].map(i => prev.themeCountWeights?.[i] ?? [4, 3, 2][i]);
+      next[index] = value;
+      return { ...prev, themeCountWeights: next };
+    });
+    setThemeWeightDrafts(prev => prev.map((v, i) => i === index ? String(value) : v));
   };
 
   const commitMargin = () => {
@@ -94,15 +113,34 @@ const DifficultySettings = ({ duringTurn = false }) => {
           <label className="text-muted" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>点数条件 範囲</label>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
             <input aria-label="点数条件の下限" type="number" min="0" max="100" value={minInput}
-              onChange={e => setMinInput(e.target.value)}
-              onBlur={() => commit('scoreTargetMin', minInput, setMinInput)} style={{ padding: '0.5rem', minWidth: 0 }} />
+              onChange={e => changeRange(e.target.value, maxInput)} style={{ padding: '0.5rem', minWidth: 0 }} />
             <span>〜</span>
             <input aria-label="点数条件の上限" type="number" min="0" max="100" value={maxInput}
-              onChange={e => setMaxInput(e.target.value)}
-              onBlur={() => commit('scoreTargetMax', maxInput, setMaxInput)} style={{ padding: '0.5rem', minWidth: 0 }} />
+              onChange={e => changeRange(minInput, e.target.value)} style={{ padding: '0.5rem', minWidth: 0 }} />
           </div>
-          <div className="text-muted" style={{ fontSize: '0.75rem', marginTop: '0.4rem' }}>0〜100点、下限は上限以下にしてください。</div>
+          <div className="text-muted" style={{ fontSize: '0.75rem', marginTop: '0.4rem' }}>0〜100点、下限は上限以下にしてください。指定点数以上・以下・±の基準点に適用します。</div>
+          {rangeError && <div role="alert" style={{ color: 'var(--danger)', fontSize: '0.85rem', marginTop: '0.4rem' }}>{rangeError}</div>}
+          <div className="text-muted" style={{ fontSize: '0.8rem', marginTop: '0.4rem' }}>保存済み範囲：{settings.scoreTargetMin ?? 85}〜{settings.scoreTargetMax ?? 95}点</div>
         </div>
+      </div>
+      <div style={{ marginTop: '1.5rem' }}>
+        <h4 style={{ color: 'var(--accent)', marginBottom: '0.5rem' }}>テーマ数の出現重み</h4>
+        <p className="text-muted" style={{ fontSize: '0.85rem' }}>1〜100の整数。最大テーマ数を超える候補は抽選対象外です。初期重みは4・3・2です。</p>
+        {[1, 2, 3].map((count, i) => (
+          <div key={count} style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginTop: '0.5rem' }}>
+            <label htmlFor={`theme-weight-${count}`} style={{ flex: 1 }}>テーマ{count}個</label>
+            <input id={`theme-weight-${count}`} type="number" min="1" max="100" step="1"
+              value={themeWeightDrafts[i]}
+              onChange={e => setThemeWeightDrafts(prev => prev.map((v, j) => j === i ? e.target.value : v))}
+              onBlur={e => commitThemeWeight(i, e.target.value)}
+              style={{ width: '75px', padding: '0.45rem' }} />
+            <span className="text-muted" style={{ width: '65px', textAlign: 'right' }}>{count <= settings.themeMax && themeTotal > 0 ? `${(themeWeights[i] / themeTotal * 100).toFixed(1)}%` : '対象外'}</span>
+          </div>
+        ))}
+        <button className="btn btn-secondary" style={{ marginTop: '0.75rem' }} onClick={() => {
+          update('themeCountWeights', [4, 3, 2]);
+          setThemeWeightDrafts(['4', '3', '2']);
+        }}>テーマ重みを初期値に戻す</button>
       </div>
       <div style={{ marginTop: '1.5rem' }}>
         <label className="text-muted" htmlFor="score-margin" style={{ display: 'block', marginBottom: '0.5rem', fontSize: '0.9rem' }}>±条件のマージン値（点）</label>
