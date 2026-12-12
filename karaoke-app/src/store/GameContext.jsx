@@ -4,6 +4,7 @@ const DEFAULT_SCORE_WEIGHTS = [2, 2, 2, 2, 2, 2, 2, 1, 1];
 
 const DEFAULT_SETTINGS = {
   themeMax: 3,
+  themeCountWeights: [4, 3, 2],
   rankTargets: 1,
   sashiumaPairs: 1,
   scoreMargin: 5,
@@ -49,6 +50,10 @@ export const GameProvider = ({ children }) => {
     return {
       ...DEFAULT_SETTINGS,
       ...previous,
+      themeCountWeights: DEFAULT_SETTINGS.themeCountWeights.map((fallback, i) => {
+        const weight = Number(previous.themeCountWeights?.[i]);
+        return Number.isInteger(weight) && weight >= 1 && weight <= 100 ? weight : fallback;
+      }),
       scoreMargin: isUntouchedLegacy ? 5 : (previous.scoreMargin ?? 5),
       scoreConditionWeights: isLegacyWeights
         ? [...DEFAULT_SCORE_WEIGHTS]
