@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useGameContext } from '../store/GameContext';
 import DifficultySettings from './DifficultySettings';
+import { getPlayersInTurnOrder } from '../utils/gameLogic';
 import { Download, ArrowRight, RotateCcw, Trophy, Skull, Settings2 } from 'lucide-react';
 
 const getConditionCategory = (condition) => {
@@ -30,10 +31,8 @@ const ResultScreen = () => {
   
   const lastTurn = turns[turns.length - 1];
   
-  // Sort players by score in the last turn
-  const sortedByScore = [...players].sort((a, b) => 
-    lastTurn.scores[b.id].int - lastTurn.scores[a.id].int
-  );
+  // Use the completed turn's parent, not the parent of the upcoming turn.
+  const turnPlayers = getPlayersInTurnOrder(players, lastTurn.parent?.id);
 
   // Sort players by total penalties
   const sortedByPenalty = [...players].sort((a, b) => 
@@ -42,7 +41,7 @@ const ResultScreen = () => {
 
   // Group penalties by condition
   const penaltiesByCondition = {};
-  players.forEach(p => {
+  turnPlayers.forEach(p => {
     const pData = lastTurn.penalties[p.id];
     pData.details.forEach(detail => {
       if (!penaltiesByCondition[detail]) {
@@ -106,7 +105,7 @@ const ResultScreen = () => {
         {/* Turn Scores & Penalties */}
         <div className="glass-panel" style={{ padding: '1.5rem' }}>
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: lastTurn.conditions?.scorePoint?.type === 5 || lastTurn.conditions?.scorePoint?.type === 6 ? '0.75rem' : '1.5rem', color: 'var(--accent)' }}>
-            <Trophy /> 今回のスコア
+            <Trophy /> 今回のスコア・罰点（歌唱順）
           </h3>
           {(lastTurn.conditions?.scorePoint?.type === 5 || lastTurn.conditions?.scorePoint?.type === 6) && lastTurn.avg && (
             <div style={{ marginBottom: '1rem', background: 'rgba(6, 182, 212, 0.1)', border: '1px solid rgba(6, 182, 212, 0.4)', borderRadius: 'var(--radius-md)', padding: '0.5rem 1rem', fontSize: '0.95rem', color: 'var(--accent)' }}>
@@ -114,7 +113,7 @@ const ResultScreen = () => {
             </div>
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-            {sortedByScore.map((p, index) => {
+            {turnPlayers.map((p, index) => {
               const score = lastTurn.scores[p.id];
               const pData = lastTurn.penalties[p.id];
               return (
@@ -124,16 +123,19 @@ const ResultScreen = () => {
                 }}>
                   <span style={{ 
                     width: '24px', textAlign: 'center', fontWeight: 'bold', flexShrink: 0,
-                    color: index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? '#cd7f32' : 'var(--text-muted)'
+                    color: 'var(--text-muted)'
                   }}>
                     {index + 1}
                   </span>
-                  <span style={{ fontWeight: 'bold', flex: 1 }}>{p.name}</span>
+                  <span style={{ fontWeight: 'bold', flex: 1 }}>
+                    {p.name}
+                    {p.id === lastTurn.parent?.id && <span className="badge badge-warning" style={{ marginLeft: '0.4rem', fontSize: '0.75rem' }}>親</span>}
+                  </span>
                   <span style={{ fontFamily: 'monospace', fontSize: '1.2rem', color: 'var(--accent)', flexShrink: 0 }}>
                     {score.raw.toFixed(3)}
                   </span>
                   <span className={`badge ${pData.totalPenalty > 0 ? 'badge-danger' : 'badge-success'}`} style={{ flexShrink: 0, minWidth: '40px', textAlign: 'center' }}>
-                    +{pData.totalPenalty}
+                    +{pData.totalPenalty}点
                   </span>
                 </div>
               );
@@ -186,14 +188,14 @@ const ResultScreen = () => {
         )}
 
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          {players.map((p, i) => {
+          {turnPlayers.map((p, i) => {
             const pData = lastTurn.penalties[p.id];
             if (pData.totalPenalty === 0) return null;
             return (
               <div key={p.id} style={{ 
                 display: 'flex', alignItems: 'flex-start', gap: '1rem',
                 padding: '0.8rem 0.5rem',
-                borderBottom: i < players.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none'
+                borderBottom: i < turnPlayers.length - 1 ? '1px solid rgba(255,255,255,0.06)' : 'none'
               }}>
                 <strong style={{ minWidth: '120px', flexShrink: 0 }}>{p.name}</strong>
                 <span style={{ color: 'var(--danger)' }}>{pData.details.join(', ')}</span>
