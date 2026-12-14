@@ -1,3 +1,9 @@
+// Rotate the original seating order without modifying it or the player IDs.
+export const getPlayersInTurnOrder = (players, parentId) => {
+  const index = players.findIndex(player => player.id === parentId);
+  return index > 0 ? [...players.slice(index), ...players.slice(0, index)] : [...players];
+};
+
 export const generateTurnConditions = (players, settings, hasPreviousTurns, excludedTypes = []) => {
   const conditions = {};
 
