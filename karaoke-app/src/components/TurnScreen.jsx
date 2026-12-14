@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useGameContext } from '../store/GameContext';
-import { generateTurnConditions, calculateTurnResults } from '../utils/gameLogic';
+import { generateTurnConditions, calculateTurnResults, getPlayersInTurnOrder } from '../utils/gameLogic';
 import { Dice5, Target, AlertTriangle, CheckCircle2, Settings2, RefreshCw } from 'lucide-react';
 import DifficultySettings from './DifficultySettings';
 
@@ -18,6 +18,7 @@ const TurnScreen = () => {
   // Parent calculation
   const turnIndex = turns.length;
   const parentPlayer = players[turnIndex % players.length];
+  const turnPlayers = getPlayersInTurnOrder(players, parentPlayer?.id);
 
   const getPlayerHighestScore = (playerId) => {
     let max = 0;
@@ -208,7 +209,7 @@ const TurnScreen = () => {
           { (conditions.scorePoint.type === 7 || conditions.scorePoint.type === 8) && (
             <div style={{ marginTop: '0.8rem', background: 'rgba(0,0,0,0.3)', padding: '0.8rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--glass-border)' }}>
               <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '0.5rem', fontWeight: 'bold' }}>各プレイヤーの必要点数:</div>
-              {players.map(p => {
+              {turnPlayers.map(p => {
                 const targetScore = conditions.scorePoint.type === 7 ? getPlayerHighestScore(p.id) : getPlayerLowestScore(p.id);
                 return (
                   <div key={p.id} className="flex-between" style={{ fontSize: '0.9rem', marginBottom: '0.2rem' }}>
@@ -240,9 +241,12 @@ const TurnScreen = () => {
             </tr>
           </thead>
           <tbody>
-            {players.map(p => (
+            {turnPlayers.map(p => (
               <tr key={p.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
-                <td style={{ padding: '1rem', fontWeight: 'bold' }}>{p.name}</td>
+                <td style={{ padding: '1rem', fontWeight: 'bold' }}>
+                  {p.name}
+                  {p.id === parentPlayer?.id && <span className="badge badge-warning" style={{ marginLeft: '0.4rem', fontSize: '0.75rem' }}>親</span>}
+                </td>
                 <td style={{ padding: '1rem' }}>
                   <input 
                     type="text"
